@@ -16,23 +16,51 @@ export function toLiquidAsync<F extends (...args: any[]) => any> (
 // convert an async iterator to a Promise
 export async function toPromise<T> (val: Generator<unknown, T, unknown> | Promise<T> | T): Promise<T> {
   if (!isIterator(val)) return val
+  // generators waiting for the current one, `undefined` for those already returned
+  const callers: (Generator<unknown, unknown, unknown> | undefined)[] = []
+  let current = val as Generator<unknown, unknown, unknown>
   let value: unknown
-  let done = false
   let next: 'next' | 'throw' = 'next'
-  do {
-    const state = val[next](value)
-    done = !!state.done
-    value = state.value
-    next = 'next'
+  while (true) {
+    let done = true
+    let failed = false
     try {
-      if (isIterator(value)) value = toPromise(value)
-      if (isPromise(value)) value = await value
+      const state = current[next](value)
+      done = !!state.done
+      value = state.value
     } catch (err) {
-      next = 'throw'
+      failed = true
       value = err
     }
-  } while (!done)
-  return value as T
+    next = 'next'
+    if (!failed) {
+      try {
+        if (isIterator(value)) {
+          callers.push(done ? undefined : current)
+          current = value as Generator<unknown, unknown, unknown>
+          value = undefined
+          continue
+        }
+        if (isPromise(value)) value = await value
+      } catch (err) {
+        if (!done) next = 'throw'
+        value = err
+      }
+      if (!done) continue
+    }
+    let caller: Generator<unknown, unknown, unknown> | undefined
+    while (!caller) {
+      if (!callers.length) {
+        if (failed) throw value
+        return value as T
+      }
+      caller = callers.pop()
+      // an error in a returned generator becomes the return value
+      if (!caller) failed = false
+    }
+    current = caller
+    if (failed) next = 'throw'
+  }
 }
 
 // convert an async iterator to a value in a synchronous manner
