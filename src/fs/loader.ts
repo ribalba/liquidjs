@@ -1,5 +1,6 @@
 import { FS } from './fs'
-import { assert, LiquidAsync, toLiquidAsync } from '../util'
+import { assert } from '../util'
+import { toLiquidAsync } from '../util/async'
 
 export interface LoaderOptions {
   fs: FS;
@@ -14,42 +15,41 @@ export enum LookupType {
   Layouts = 'layouts',
   Root = 'root'
 }
+
+const contains = toLiquidAsync(
+  (fs: FS, dir: string, file: string) => fs.contains ? fs.contains(dir, file) : Promise.resolve(true),
+  (fs: FS, dir: string, file: string) => fs.containsSync ? fs.containsSync(dir, file) : true
+)
+
+const existsAsync = (fs: FS, file: string) => fs.exists ? fs.exists(file) : Promise.resolve(false)
+const exists = toLiquidAsync(
+  existsAsync,
+  (fs: FS, file: string) => fs.existsSync ? fs.existsSync(file) : existsAsync(fs, file) as unknown as boolean
+)
+
 export class Loader {
-  public shouldLoadRelative: (referencedFile: string) => boolean
   private options: LoaderOptions
-  private contains: LiquidAsync<NonNullable<FS['containsSync']>>
-  private exists: LiquidAsync<FS['existsSync']>
 
   constructor (options: LoaderOptions) {
     this.options = options
-    if (options.relativeReference) {
-      const sep = options.fs.sep
-      assert(sep, '`fs.sep` is required for relative reference')
-      const prefixes = ['.' + sep, '..' + sep, './', '../']
-      this.shouldLoadRelative = (referencedFile: string) => prefixes.some(prefix => referencedFile.startsWith(prefix))
-    } else {
-      this.shouldLoadRelative = (_referencedFile: string) => false
-    }
-    const fs = options.fs
-    this.contains = toLiquidAsync(
-      fs.contains?.bind(fs) || (async () => true),
-      fs.containsSync?.bind(fs) || (() => true)
-    )
-    this.exists = toLiquidAsync(
-      fs.exists?.bind(fs) || (async () => false),
-      fs.existsSync?.bind(fs)
-    )
+    if (options.relativeReference) assert(options.fs.sep, '`fs.sep` is required for relative reference')
+  }
+
+  public shouldLoadRelative (referencedFile: string): boolean {
+    const { relativeReference, fs } = this.options
+    return relativeReference && ['.' + fs.sep, '..' + fs.sep, './', '../'].some(prefix => referencedFile.startsWith(prefix))
   }
 
   public * lookup (file: string, type: LookupType, sync?: boolean, currentFile?: string): Generator<unknown, string, string> {
     const dirs = this.options[type]
+    const { fs } = this.options
     for (const filepath of this.candidates(file, dirs, currentFile)) {
       let allowed = false
       for (const dir of dirs) {
-        if (yield this.contains(!!sync, dir, filepath)) { allowed = true; break }
+        if (yield contains(!!sync, fs, dir, filepath)) { allowed = true; break }
       }
       if (!allowed) continue
-      if (yield this.exists(!!sync, filepath)) return filepath
+      if (yield exists(!!sync, fs, filepath)) return filepath
     }
     throw this.lookupError(file, dirs)
   }

@@ -1,4 +1,5 @@
-import { Limiter, toPromise, assert, isTagToken, isOutputToken, ParseError, toLiquidAsync, LiquidAsync, isPromise } from '../util'
+import { Limiter, toPromise, assert, isTagToken, isOutputToken, ParseError, isPromise } from '../util'
+import { toLiquidAsync } from '../util/async'
 import { Tokenizer } from './tokenizer'
 import { ParseStream } from './parse-stream'
 import { TopLevelToken, OutputToken } from '../tokens'
@@ -8,6 +9,12 @@ import { FS, Loader, LookupType } from '../fs'
 import { LiquidError, LiquidErrors } from '../util/error'
 import type { Liquid } from '../liquid'
 
+const readFileAsync = (fs: FS, file: string) => fs.readFile ? fs.readFile(file) : Promise.reject(new Error('readFile not implemented'))
+const readFile = toLiquidAsync(
+  readFileAsync,
+  (fs: FS, file: string) => fs.readFileSync ? fs.readFileSync(file) : readFileAsync(fs, file) as unknown as string
+)
+
 export class Parser {
   public parseFile: (file: string, sync?: boolean, type?: LookupType, currentFile?: string) => Generator<unknown, Template[], Template[] | string>
 
@@ -16,7 +23,6 @@ export class Parser {
   private cache?: LiquidCache
   private loader: Loader
   private parseLimit: Limiter
-  private readFile: LiquidAsync<FS['readFileSync']>
 
   public constructor (liquid: Liquid) {
     this.liquid = liquid
@@ -25,10 +31,6 @@ export class Parser {
     this.parseFile = this.cache ? this._parseFileCached : this._parseFile
     this.loader = new Loader(this.liquid.options)
     this.parseLimit = new Limiter('parse length', liquid.options.parseLimit)
-    this.readFile = toLiquidAsync(
-      this.fs.readFile?.bind(this.fs) || (async () => { throw new Error('readFile not implemented') }),
-      this.fs.readFileSync?.bind(this.fs)
-    )
   }
   public parse (html: string, filepath?: string): Template[] {
     html = String(html)
@@ -92,6 +94,6 @@ export class Parser {
   }
   private * _parseFile (file: string, sync?: boolean, type: LookupType = LookupType.Root, currentFile?: string): Generator<unknown, Template[], string> {
     const filepath = yield this.loader.lookup(file, type, sync, currentFile)
-    return this.parse(yield this.readFile(!!sync, filepath), filepath)
+    return this.parse(yield readFile(!!sync, this.fs, filepath), filepath)
   }
 }
