@@ -7,6 +7,11 @@ import { FilterArg } from './filter-arg'
 import { scanNumber } from './number'
 import { whiteSpaceCtrl } from './whitespace-ctrl'
 
+interface DelimiterPositions {
+  tag: number;
+  output: number;
+}
+
 export class Tokenizer {
   p: number
   N: number
@@ -121,20 +126,32 @@ export class Tokenizer {
 
   readTopLevelTokens (options: NormalizedFullOptions = defaultOptions): TopLevelToken[] {
     const tokens: TopLevelToken[] = []
+    const next: DelimiterPositions = { tag: -1, output: -1 }
     while (this.p < this.N) {
-      const token = this.readTopLevelToken(options)
+      const token = this.readTopLevelToken(options, next)
       tokens.push(token)
     }
     whiteSpaceCtrl(tokens, options)
     return tokens
   }
 
-  readTopLevelToken (options: NormalizedFullOptions): TopLevelToken {
+  readTopLevelToken (options: NormalizedFullOptions, next: DelimiterPositions = { tag: -1, output: -1 }): TopLevelToken {
     const { tagDelimiterLeft, outputDelimiterLeft } = options
     if (this.rawBeginAt > -1) return this.readEndrawOrRawContent(options)
     if (this.match(tagDelimiterLeft)) return this.readTagToken(options)
     if (this.match(outputDelimiterLeft)) return this.readOutputToken(options)
-    return this.readHTMLToken([tagDelimiterLeft, outputDelimiterLeft])
+
+    const begin = this.p
+    // searching again only after passing the last match keeps the scan linear
+    if (next.tag < begin) next.tag = this.indexOf(tagDelimiterLeft)
+    if (next.output < begin) next.output = this.indexOf(outputDelimiterLeft)
+    this.p = Math.min(next.tag, next.output)
+    return new HTMLToken(this.input, begin, this.p, this.file)
+  }
+
+  private indexOf (str: string): number {
+    const index = this.input.indexOf(str, this.p)
+    return index === -1 ? this.N : Math.min(index, this.N)
   }
 
   readHTMLToken (stopStrings: string[]): HTMLToken {
@@ -159,8 +176,9 @@ export class Tokenizer {
 
   readToDelimiter (delimiter: string, respectQuoted = false) {
     this.skipBlank()
+    if (!respectQuoted) return this.readTo(delimiter)
     while (this.p < this.N) {
-      if (respectQuoted && (this.peekType() & QUOTE)) {
+      if (this.peekType() & QUOTE) {
         this.readQuoted()
         continue
       }
@@ -306,6 +324,12 @@ export class Tokenizer {
     return this.input[this.p++]
   }
   readTo (end: string): number {
+    // indexOf can't stop at N, so a sub-range is scanned by character
+    if (this.p < this.N && this.N === this.input.length) {
+      const index = this.input.indexOf(end, this.p + 1 - end.length)
+      this.p = index === -1 ? this.N : index + end.length
+      return index === -1 ? -1 : this.p
+    }
     while (this.p < this.N) {
       ++this.p
       if (this.rmatch(end)) return this.p
