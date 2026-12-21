@@ -41,7 +41,7 @@ export function fallback (file: string) {
 export function dirname (filepath: string) {
   return nodeDirname(filepath)
 }
-const realpathAsync = promisify(realpath)
+const realpathAsync = promisify(realpath.native)
 
 export async function contains (root: string, file: string) {
   try {
@@ -55,8 +55,8 @@ export async function contains (root: string, file: string) {
 }
 export function containsSync (root: string, file: string) {
   try {
-    const realRoot = realpathSync(root)
-    const realFile = realpathSync(file)
+    const realRoot = realpathSync.native(root)
+    const realFile = realpathSync.native(file)
     const prefix = realRoot.endsWith(sep) ? realRoot : realRoot + sep
     return realFile.startsWith(prefix)
   } catch {
