@@ -1,0 +1,73 @@
+{
+  "tests": 1747,
+  "benchmark": {
+    "output literal": {
+      "iterations": 166646,
+      "check": "c62b78d71fba5d34-3963954"
+    },
+    "output truncate": {
+      "iterations": 284357,
+      "check": "c47ab55796e1c2ab-1674792"
+    },
+    "output date": {
+      "iterations": 201945,
+      "check": "f5cbcfd5e2d95982-2199175"
+    },
+    "output escape": {
+      "iterations": 244483,
+      "check": "69268fb62b695582-3859568"
+    },
+    "output default": {
+      "iterations": 271928,
+      "check": "f1534392279bddbf-1571728"
+    },
+    "tag if and unless": {
+      "iterations": 129769,
+      "check": "4d49292f20d9b19e-1217769"
+    },
+    "tag for": {
+      "iterations": 43681,
+      "check": "e260d05ab8e82397-2353934"
+    },
+    "tag case": {
+      "iterations": 154303,
+      "check": "624b60c58c9d8bfb-600162"
+    },
+    "tag assign and capture": {
+      "iterations": 134043,
+      "check": "e573d52dfd10b35b-2397981"
+    },
+    "tag increment and decrement": {
+      "iterations": 417894,
+      "check": "4769725403f97230-2461384"
+    },
+    "tag tablerow": {
+      "iterations": 97393,
+      "check": "c15149aed9ddbbce-31349766"
+    },
+    "demo page from file": {
+      "iterations": 1958,
+      "check": "17de586bfee2942b-8470308"
+    },
+    "demo page from cache": {
+      "iterations": 29871,
+      "check": "17de586bfee2942b-129221946"
+    },
+    "layout": {
+      "iterations": 9540,
+      "check": "78e59ae5ebdc1913-571300"
+    },
+    "long static html": {
+      "iterations": 11541,
+      "check": "9e9d43f5a8f94087-35453952"
+    },
+    "product list": {
+      "iterations": 4036,
+      "check": "96f44d42600fea46-7834211"
+    },
+    "product list sync": {
+      "iterations": 4692,
+      "check": "96f44d42600fea46-9107983"
+    }
+  }
+}
