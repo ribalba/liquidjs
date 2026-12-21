@@ -55,6 +55,7 @@ export class LiquidDate {
   private timezoneOffset: number
   private timezoneName: string
   private date: Date
+  private shiftedDate?: Date
   private DateTimeFormat = getDateTimeFormat()
   public timezoneFixed: boolean
   constructor (
@@ -72,6 +73,10 @@ export class LiquidDate {
   }
 
   private get displayDate (): Date {
+    return this.shiftedDate ?? (this.shiftedDate = this.shiftDate())
+  }
+
+  private shiftDate (): Date {
     const diff = (this.date.getTimezoneOffset() - this.timezoneOffset) * OneMinute
     const time = this.date.getTime() + diff
     return new Date(this.date.getTime() + (new Date(time).getTimezoneOffset() - this.timezoneOffset) * OneMinute)
