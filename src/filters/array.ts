@@ -1,8 +1,8 @@
-import { toArray, argumentsToValue, toValue, stringify, caseInsensitiveCompare, orderedCompare, isArray, isNil, isArrayLike, isNumber, readArrayElement, readSize, toEnumerable, advanceCodePoints, codePointLength } from '../util'
+import { toArray, argumentsToValue, toValue, stringify, caseInsensitiveCompare, orderedCompare, isArray, isNil, isArrayLike, isNumber, isObject, readArrayElement, readSize, toEnumerable, advanceCodePoints, codePointLength } from '../util'
 import { arrayIncludes, equals, evalToken, isTruthy } from '../render'
 import { Value, FilterImpl } from '../template'
 import { Tokenizer } from '../parser'
-import type { Scope } from '../context'
+import type { Context, Scope } from '../context'
 import { EmptyDrop } from '../drop'
 
 export const join = argumentsToValue(function (this: FilterImpl, v: any[], arg: string) {
@@ -25,14 +25,29 @@ export const reverse = argumentsToValue(function (this: FilterImpl, v: any[]) {
   return [...array].reverse()
 })
 
+// an empty array never reads the property, so it isn't converted either
+function propertyPath (array: unknown[], property: unknown): string[] {
+  return array.length ? stringify(property).split('.') : []
+}
+
+function itemEvaluator (context: Context, property: unknown): (item: unknown) => unknown {
+  const token = new Tokenizer(stringify(property)).readScopeValue()
+  const itemContext = context.spawn()
+  return item => {
+    itemContext.environments = isObject(item) ? item : Object(item)
+    return evalToken(token, itemContext)
+  }
+}
+
 function * sortBy<T> (this: FilterImpl, arr: T[], property: string | undefined, comparator: (a: unknown, b: unknown) => number): IterableIterator<unknown> {
   const values: [T, unknown][] = []
   const array = toArray(arr)
   this.context.memoryLimit.use(array.length)
+  const path = property && propertyPath(array, property)
   for (const item of array) {
     values.push([
       item,
-      property ? yield this.context._getFromScope(item, stringify(property).split('.'), false) : item
+      path ? yield this.context._getFromScope(item, path, false) : item
     ])
   }
   return values.sort((lhs, rhs) => comparator(lhs[1], rhs[1])).map(tuple => tuple[0])
@@ -55,8 +70,9 @@ export function * map (this: FilterImpl, arr: Scope[], property: string): Iterab
   const results = []
   const array = toArray(arr)
   this.context.memoryLimit.use(array.length)
+  const path = propertyPath(array, property)
   for (const item of array) {
-    results.push(yield this.context._getFromScope(item, stringify(property), false))
+    results.push(yield this.context._getFromScope(item, path, false))
   }
   return results
 }
@@ -64,8 +80,9 @@ export function * map (this: FilterImpl, arr: Scope[], property: string): Iterab
 export function * sum (this: FilterImpl, arr: Scope[], property?: string): IterableIterator<unknown> {
   let sum = 0
   const array = toArray(arr)
+  const path = property && propertyPath(array, property)
   for (const item of array) {
-    const data = Number(property ? yield this.context._getFromScope(item, stringify(property), false) : item)
+    const data = Number(path ? yield this.context._getFromScope(item, path, false) : item)
     sum += Number.isNaN(data) ? 0 : data
   }
   return sum
@@ -77,8 +94,9 @@ export function * compact<T> (this: FilterImpl, arr: T[], property?: string): It
   property = toValue(property)
   if (isNil(property)) return Array.prototype.filter.call(array, x => !isNil(toValue(x)))
   const results = []
+  const path = propertyPath(array, property)
   for (const item of array) {
-    const value = yield this.context._getFromScope(item, stringify(property), false)
+    const value = yield this.context._getFromScope(item, path, false)
     if (!isNil(toValue(value))) results.push(item)
   }
   return results
@@ -144,10 +162,10 @@ function * matches (this: FilterImpl, value: unknown, expected: unknown): Genera
 function * filter<T extends object> (this: FilterImpl, include: boolean, arr: T[], property: string, expected: any): IterableIterator<unknown> {
   arr = toArray(arr)
   this.context.memoryLimit.use(arr.length)
-  const token = new Tokenizer(stringify(property)).readScopeValue()
+  const evaluate = itemEvaluator(this.context, property)
   const result: T[] = []
   for (const item of arr) {
-    const value = yield evalToken(token, this.context.spawn(item))
+    const value = yield evaluate(item)
     if ((yield matches.call(this, value, expected)) === include) result.push(item)
   }
   return result
@@ -186,10 +204,10 @@ export function * reject_exp<T extends object> (this: FilterImpl, arr: T[], item
 export function * group_by<T extends object> (this: FilterImpl, arr: T[], property: string): IterableIterator<unknown> {
   const map = new Map()
   arr = toEnumerable(arr)
-  const token = new Tokenizer(stringify(property)).readScopeValue()
+  const evaluate = itemEvaluator(this.context, property)
   this.context.memoryLimit.use(arr.length)
   for (const item of arr) {
-    const key = yield evalToken(token, this.context.spawn(item))
+    const key = yield evaluate(item)
     if (!map.has(key)) map.set(key, [])
     map.get(key).push(item)
   }
@@ -212,10 +230,10 @@ export function * group_by_exp<T extends object> (this: FilterImpl, arr: T[], it
 }
 
 function * search<T extends object> (this: FilterImpl, arr: T[], property: string, expected: string): IterableIterator<unknown> {
-  const token = new Tokenizer(stringify(property)).readScopeValue()
+  const evaluate = itemEvaluator(this.context, property)
   const array = toArray(arr)
   for (let index = 0; index < array.length; index++) {
-    const value = yield evalToken(token, this.context.spawn(array[index]))
+    const value = yield evaluate(array[index])
     if (yield matches.call(this, value, expected)) return [index, array[index]]
   }
 }
@@ -268,8 +286,9 @@ export function * uniq<T> (this: FilterImpl, arr: T[], property?: string): Itera
   if (isNil(property)) return [...new Set(arr)]
   const seen = new Set()
   const results = []
+  const path = propertyPath(arr, property)
   for (const item of arr) {
-    const value = toValue(yield this.context._getFromScope(item, stringify(property), false)) ?? null
+    const value = toValue(yield this.context._getFromScope(item, path, false)) ?? null
     if (seen.has(value)) continue
     seen.add(value)
     results.push(item)
