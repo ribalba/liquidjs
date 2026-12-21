@@ -22,12 +22,22 @@ export class Output extends TemplateImpl<OutputToken> implements Template {
       filters.push(new Filter(token, outputEscape, liquid))
     }
   }
-  public * render (ctx: Context, emitter: Emitter): IterableIterator<unknown> {
-    let val = this.value.value(ctx, false)
-    if (isPromise(val) || isIterator(val)) val = yield val
-    val = toValue(val)
-    if (isPromise(val)) val = yield val
-    emitter.write(val)
+  /**
+   * Writes the value, or returns a generator that writes it when a Promise or iterator is met.
+   */
+  public render (ctx: Context, emitter: Emitter): unknown {
+    const val = this.value.value(ctx, false)
+    if (isPromise(val) || isIterator(val)) return this.resume(val, emitter)
+    return this.write(toValue(val), emitter)
+  }
+  private * resume (pending: unknown, emitter: Emitter): Generator<unknown, unknown, unknown> {
+    return yield this.write(toValue(yield pending), emitter)
+  }
+  private write (val: unknown, emitter: Emitter): unknown {
+    return isPromise(val) ? this.writePending(val, emitter) : emitter.write(val)
+  }
+  private * writePending (pending: unknown, emitter: Emitter): Generator<unknown, void, unknown> {
+    emitter.write(yield pending)
   }
 
   public * arguments (): Arguments {

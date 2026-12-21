@@ -1,4 +1,4 @@
-import { toPromise, RenderError, LiquidErrors, LiquidError } from '../util'
+import { toPromise, RenderError, LiquidErrors, LiquidError, isPromise, isIterator } from '../util'
 import { Context } from '../context'
 import { Template } from '../template'
 import { Emitter, KeepingTypeEmitter, StreamedEmitter, SimpleEmitter } from '../emitters'
@@ -20,7 +20,8 @@ export class Render {
       ctx.renderLimit.check()
       try {
         // if tpl.render supports emitter, it'll return empty `html`
-        const html = yield tpl.render(ctx, emitter)
+        let html = tpl.render(ctx, emitter)
+        if (isPromise(html) || isIterator(html)) html = yield html
         // if not, it'll return an `html`, write to the emitter for it
         html && emitter.write(html)
         if (ctx.breakCalled || ctx.continueCalled) break
