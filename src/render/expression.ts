@@ -1,5 +1,5 @@
 import { QuotedToken, RangeToken, OperatorToken, Token, PropertyAccessToken, OperatorType, operatorTypes, FilteredValueToken } from '../tokens'
-import { isRangeToken, isPropertyAccessToken, isFilteredValueToken, UndefinedVariableError, range, isOperatorToken, assert, toValue, isPromise, isIterator } from '../util'
+import { isRangeToken, isPropertyAccessToken, isFilteredValueToken, UndefinedVariableError, range, isOperatorToken, assert, toValue, isArray, isPromise, isIterator } from '../util'
 import type { Context } from '../context'
 import type { UnaryOperatorHandler } from '../render'
 import { Drop } from '../drop'
@@ -9,7 +9,7 @@ export class Expression {
   readonly postfix: Token[]
 
   public constructor (tokens: Iterable<Token>) {
-    this.postfix = [...toPostfix(tokens)]
+    this.postfix = toPostfix(tokens)
   }
   /**
    * Returns the value, or a generator that finishes the evaluation when a Promise or iterator is met.
@@ -135,17 +135,20 @@ function * evalRangeToken (token: RangeToken, ctx: Context): Generator<unknown, 
   return range(low, high + 1)
 }
 
-function * toPostfix (tokens: Iterable<Token>): IterableIterator<Token> {
+function toPostfix (tokens: Iterable<Token>): Token[] {
+  if (isArray(tokens) && tokens.length < 2) return tokens.slice()
+  const postfix: Token[] = []
   const ops: OperatorToken[] = []
   for (const token of tokens) {
     if (isOperatorToken(token)) {
       while (ops.length && ops[ops.length - 1].getPrecedence() > token.getPrecedence()) {
-        yield ops.pop()!
+        postfix.push(ops.pop()!)
       }
       ops.push(token)
-    } else yield token
+    } else postfix.push(token)
   }
   while (ops.length) {
-    yield ops.pop()!
+    postfix.push(ops.pop()!)
   }
+  return postfix
 }

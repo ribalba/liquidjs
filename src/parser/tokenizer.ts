@@ -30,23 +30,19 @@ export class Tokenizer {
   }
 
   readExpression () {
-    return new Expression(this.readExpressionTokens())
+    const tokens: Token[] = []
+    let token: Token | undefined
+    while ((token = this.readExpressionToken())) tokens.push(token)
+    return new Expression(tokens)
   }
 
   * readExpressionTokens (): IterableIterator<Token> {
-    while (this.p < this.N) {
-      const operator = this.readOperator()
-      if (operator) {
-        yield operator
-        continue
-      }
-      const operand = this.readValue()
-      if (operand) {
-        yield operand
-        continue
-      }
-      return
-    }
+    let token: Token | undefined
+    while ((token = this.readExpressionToken())) yield token
+  }
+
+  private readExpressionToken (): Token | undefined {
+    if (this.p < this.N) return this.readOperator() || this.readValue()
   }
   readOperator (): OperatorToken | undefined {
     this.skipBlank()
