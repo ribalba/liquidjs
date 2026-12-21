@@ -69,7 +69,7 @@ export class Tokenizer {
   readFilteredValue (): FilteredValueToken {
     const begin = this.p
     const initial = this.readExpression()
-    this.assert(initial.valid(), `invalid value expression: ${this.snapshot()}`)
+    this.assert(initial.valid(), () => `invalid value expression: ${this.snapshot()}`)
     const filters = this.readFilters()
     return new FilteredValueToken(initial, filters, this.input, begin, this.p, this.file)
   }

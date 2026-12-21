@@ -9,6 +9,6 @@ export function assert <T> (predicate: T | null | undefined, message?: string | 
   }
 }
 
-export function assertEmpty<T> (predicate: T | null | undefined, message = `unexpected ${JSON.stringify(predicate)}`) {
+export function assertEmpty<T> (predicate: T | null | undefined, message: string | (() => string) = () => `unexpected ${JSON.stringify(predicate)}`) {
   assert(!predicate, message)
 }
